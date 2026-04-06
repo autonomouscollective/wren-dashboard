@@ -851,8 +851,8 @@ def render_dashboard():
         .rel-item:last-child {{ border-bottom: none; }}
         .rel-name {{ color: #667eea; font-size: 0.85rem; }}
         .rel-context {{ color: #666; font-size: 0.75rem; display: block; }}
-        .rel-score { color: #764ba2; font-size: 0.7rem; margin-left: 0.5rem; }
-        .tag-trending { background: #764ba2; color: white; font-size: 0.6rem; padding: 0.1rem 0.3rem; border-radius: 3px; margin-left: 0.3rem; }
+        .rel-score {{ color: #764ba2; font-size: 0.7rem; margin-left: 0.5rem; }}
+        .tag-trending {{ background: #764ba2; color: white; font-size: 0.6rem; padding: 0.1rem 0.3rem; border-radius: 3px; margin-left: 0.3rem; }}
     </style>
 </head>
 <body>
