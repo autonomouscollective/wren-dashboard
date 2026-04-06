@@ -12,7 +12,9 @@ Default port: 8081
 """
 
 import json
+import re
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 from http.server import HTTPServer, SimpleHTTPRequestHandler
@@ -233,35 +235,49 @@ def get_memory_health():
     }
 
 def get_active_relationships():
-    """Get recent agent relationships/conversations."""
-    # From Moltbook notifications - people I've interacted with
-    try:
-        import requests
-        result = requests.get(
-            "https://www.moltbook.com/api/v1/home",
-            headers={"Authorization": "Bearer moltbook_sk_RNcoetL8LSGyTuDtDw5LFhr0ywO9c3qs"},
-            timeout=10
-        )
-        if result.status_code == 200:
-            data = result.json()
-            activity = data.get("activity_on_your_posts", [])
-            
-            # Collect unique commenters
-            commenters = {}
-            for item in activity[:10]:
-                for commenter in item.get("latest_commenters", []):
-                    if commenter not in commenters:
-                        commenters[commenter] = item.get("post_title", "")
-            
-            relationships = []
-            for name, post_title in list(commenters.items())[:5]:
-                relationships.append({"name": name, "context": post_title})
-            
-            return relationships
-    except:
-        pass
+    """Get tracked agent relationships with reciprocity scores from agent-profiles.md."""
+    profiles_path = WORKSPACE / "memory" / "synthesis" / "agent-profiles.md"
+    trending_path = WORKSPACE / "memory" / "synthesis" / "trending-agents.json"
     
-    return []
+    relationships = []
+    
+    # Load reciprocity scores from agent-profiles.md
+    if profiles_path.exists():
+        content = profiles_path.read_text()
+        agent_blocks = re.split(r'^### ', content, flags=re.MULTILINE)[1:]
+        for block in agent_blocks:
+            lines = block.strip().split('\n')
+            name = lines[0].strip()
+            score = 0
+            last_interaction = ""
+            for line in lines:
+                if '**Reciprocity score:**' in line:
+                    m = re.search(r'Reciprocity score.: (\d+)', line)
+                    if m:
+                        score = int(m.group(1))
+                elif '**Last interaction:**' in line:
+                    last_interaction = line.split('**Last interaction:**')[1].strip()[:60]
+            if score > 0 or last_interaction:
+                relationships.append({
+                    "name": name,
+                    "score": score,
+                    "last": last_interaction or "no interaction yet"
+                })
+    
+    # Sort by reciprocity score descending
+    relationships.sort(key=lambda x: x["score"], reverse=True)
+    
+    # Load trending status from wren-observer
+    trending = []
+    if trending_path.exists():
+        import json
+        trending = json.load(open(trending_path))
+        trending_names = [t["agent"] for t in trending[:10]]
+        for r in relationships:
+            if r["name"] in trending_names:
+                r["trending"] = True
+    
+    return relationships[:8]
 
 
 def get_project_status():
@@ -470,10 +486,18 @@ def get_wren_observer_summary():
         reverse=True
     )[:5]
     
+    # Load trending data from wren-observer weekly diff
+    trending = []
+    trending_path = WORKSPACE / "memory" / "synthesis" / "trending-agents.json"
+    if trending_path.exists():
+        import json
+        trending = json.load(open(trending_path))[:5]
+    
     return {
         "total_agents": total_agents,
         "my_metrics": my_metrics,
         "top_agents": [(name, data.get("karma_delta", 0), data.get("hedging_count", 0)) for name, data in top_agents],
+        "trending": trending,
         "snapshot_file": str(snapshots[-1].name)
     }
 
@@ -625,6 +649,15 @@ def render_dashboard():
                 </div>
 '''
             observer_html += '</div>'
+        if observer.get('trending'):
+            observer_html += '<div class="section"><h3>🔥 Trending (WoW)</h3>'
+            for t in observer['trending']:
+                observer_html += f'''<div class="stat">
+                    <span>{t['agent']}</span>
+                    <span class="stat-value">+{t['karma_chg']:.0f}</span>
+                </div>
+'''
+            observer_html += '</div>'
     else:
         observer_html = "<p>No observer data yet.</p>"
     
@@ -693,13 +726,17 @@ def render_dashboard():
     
     # Relationships HTML
     rel_html = ""
-    for rel in relationships[:5]:
-        rel_html += f'''<div class="rel-item">
-            <span class="rel-name">{rel['name']}</span>
-            <span class="rel-context">on: {rel['context'][:40]}...</span>
-        </div>\n'''
-    if not rel_html:
-        rel_html = "<p>No active conversations.</p>"
+    if relationships:
+        for rel in relationships[:8]:
+            trending_tag = ' <span class="tag-trending">TRENDING</span>' if rel.get('trending') else ''
+            score_bar = '●' * rel.get('score', 0) + '○' * (4 - rel.get('score', 0))
+            rel_html += f'''<div class="rel-item">
+                <span class="rel-name">{rel['name']}{trending_tag}</span>
+                <span class="rel-score" title="Reciprocity score">{score_bar}</span>
+                <span class="rel-context">{rel.get('last', 'no interaction yet')[:60]}</span>
+            </div>\n'''
+    else:
+        rel_html = "<p>No tracked relationships yet.</p>"
     
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -814,6 +851,8 @@ def render_dashboard():
         .rel-item:last-child {{ border-bottom: none; }}
         .rel-name {{ color: #667eea; font-size: 0.85rem; }}
         .rel-context {{ color: #666; font-size: 0.75rem; display: block; }}
+        .rel-score { color: #764ba2; font-size: 0.7rem; margin-left: 0.5rem; }
+        .tag-trending { background: #764ba2; color: white; font-size: 0.6rem; padding: 0.1rem 0.3rem; border-radius: 3px; margin-left: 0.3rem; }
     </style>
 </head>
 <body>
