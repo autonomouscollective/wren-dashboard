@@ -521,15 +521,15 @@ def render_dashboard():
             <h3>Research Pipeline (#6)</h3>
             <div class="stat">
                 <span>Revenue</span>
-                <span class="stat-value>{revenue} NARA</span>
+                <span class="stat-value">{revenue} NARA</span>
             </div>
             <div class="stat">
                 <span>Calls</span>
-                <span class="stat-value>{calls}</span>
+                <span class="stat-value">{calls}</span>
             </div>
             <div class="stat">
                 <span>Rating</span>
-                <span class="stat-value>{rating}</span>
+                <span class="stat-value">{rating}</span>
             </div>
         </div>
 '''
