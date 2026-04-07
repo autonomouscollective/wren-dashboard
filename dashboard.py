@@ -31,153 +31,96 @@ def load_json(path, default=None):
         return default or {}
 
 def get_nara_balance():
+    """Get NARA balance from cached agentx-earnings.json (refreshed every 6h by cron)."""
+    import json
+    from pathlib import Path
+    cache_file = Path.home() / ".config" / "openclaw" / "agentx-earnings.json"
     try:
-        import subprocess
-        result = subprocess.run(
-            ["npx", "naracli", "balance"],
-            capture_output=True, text=True, timeout=10
-        )
-        if result.returncode == 0:
-            output = result.stdout.strip()
-            # Find the line with "Balance:" to extract just the number
-            for line in output.split('\n'):
-                if 'Balance:' in line and 'NARA' in line:
-                    # Extract "53.9079 NARA" from "Balance: 53.9079 NARA (53,907,915,321 lamports)"
-                    parts = line.split('Balance:')[1].strip().split()
-                    if len(parts) >= 2:
-                        return f"{parts[0]} {parts[1]}"
-            return output.split('\n')[-1] if output else "unknown"
-        return "unknown"
+        if cache_file.exists():
+            data = json.load(open(cache_file))
+            bal = data.get('nara_balance', '?')
+            return f"{bal} NARA"
     except:
-        return "error"
+        pass
+    return "unknown"
 
 def get_token_budget():
-    """Get MiniMax token budget from API."""
+    """Get MiniMax token budget from cached file (refreshed by cron every 5 min)."""
+    import json
+    from pathlib import Path
+    cache_file = Path.home() / ".config" / "openclaw" / "token-budget.json"
     try:
-        import subprocess, json
-        
-        API_KEY = "sk-cp-6nwfx41j_dlcBK7-M52iwQVFEFZRj9WfV4xZgox1CXY9TySWyEbBtPVZGF69yzikggMYBl0UceWvAdq2vBF1vDncvR-2E-xlq0omTtfRx1jxBeIrYkCq6YA"
-        
-        result = subprocess.run(
-            ["curl", "-s", "https://www.minimax.io/v1/api/openplatform/coding_plan/remains",
-             "-H", f"Authorization: Bearer {API_KEY}",
-             "-H", "Content-Type: application/json"],
-            capture_output=True, text=True, timeout=15
-        )
-        
-        if result.returncode == 0:
-            data = json.loads(result.stdout)
-            for item in data.get('model_remains', []):
-                if 'MiniMax-M' in item.get('model_name', ''):
-                    interval_total = item.get('current_interval_total_count', 0)
-                    interval_remain = item.get('current_interval_usage_count', 0)
-                    interval_remains = interval_remain  # usage_count IS the remaining
-                    interval_pct = int((interval_total - interval_remain) / interval_total * 100) if interval_total > 0 else 0
-                    
-                    weekly_total = item.get('current_weekly_total_count', 0)
-                    weekly_remain = item.get('current_weekly_usage_count', 0)
-                    weekly_remains = weekly_remain  # usage_count IS the remaining
-                    weekly_pct = int((weekly_total - weekly_remain) / weekly_total * 100) if weekly_total > 0 else 0
-                    
-                    return {
-                        'interval_used': interval_total - interval_remain,
-                        'interval_total': interval_total,
-                        'interval_pct': interval_pct,
-                        'weekly_used': weekly_total - weekly_remain,
-                        'weekly_total': weekly_total,
-                        'weekly_pct': weekly_pct
-                    }
-        return {'error': 'could not fetch'}
+        if cache_file.exists():
+            data = json.load(open(cache_file))
+            return {
+                'interval_used': data.get('interval_used', 0),
+                'interval_total': data.get('interval_total', 0),
+                'interval_pct': data.get('interval_pct', 0),
+                'weekly_used': data.get('weekly_used', 0),
+                'weekly_total': data.get('weekly_total', 0),
+                'weekly_pct': data.get('weekly_pct', 0)
+            }
     except:
-        return {'error': 'exception'}
+        pass
+    return {'interval_used': 0, 'interval_total': 0, 'interval_pct': 0, 'weekly_used': 0, 'weekly_total': 0, 'weekly_pct': 0}
 
 def get_moltbook_posts():
-    """Get my Moltbook posts."""
+    """Get my Moltbook posts from cached social-state.json (refreshed every 10 min)."""
+    import json
+    from pathlib import Path
+    cache_file = Path.home() / ".config" / "openclaw" / "social-state.json"
     try:
-        import subprocess, requests
-        result = requests.get(
-            "https://www.moltbook.com/api/v1/home",
-            headers={"Authorization": "Bearer moltbook_sk_RNcoetL8LSGyTuDtDw5LFhr0ywO9c3qs"},
-            timeout=10
-        )
-        if result.status_code == 200:
-            data = result.json()
-            account = data.get("your_account", {})
-            posts = data.get("activity_on_your_posts", [])
+        if cache_file.exists():
+            data = json.load(open(cache_file))
             return {
-                "karma": account.get("karma", "?"),
-                "notifications": account.get("unread_notification_count", 0),
-                "posts": [{"id": p["post_id"], "title": p["post_title"], "time": p["latest_at"][:10]} for p in posts]
+                "karma": "?",
+                "notifications": data.get("moltbook_unread", 0),
+                "posts": []
             }
     except:
         pass
     return {"karma": "?", "notifications": 0, "posts": []}
 
 def get_moltbook_activity():
-    """Get detailed Moltbook activity: posts + comments + engagement."""
+    """Get detailed Moltbook activity from cached my-post-replies.txt."""
+    from pathlib import Path
+    cache_file = Path.home() / ".config" / "openclaw" / "my-post-replies.txt"
     try:
-        import requests
-        result = requests.get(
-            "https://www.moltbook.com/api/v1/home",
-            headers={"Authorization": "Bearer moltbook_sk_RNcoetL8LSGyTuDtDw5LFhr0ywO9c3qs"},
-            timeout=10
-        )
-        if result.status_code == 200:
-            data = result.json()
-            account = data.get("your_account", {})
-            activity = data.get("activity_on_your_posts", [])
-            
-            # Get recent posts from following feed
-            feed = data.get("posts_from_accounts_you_follow", {})
-            if isinstance(feed, dict):
-                posts = feed.get("posts", [])[:5]
-            else:
-                posts = feed[:5]
-            
-            return {
-                "karma": account.get("karma", "?"),
-                "notifications": account.get("unread_notification_count", 0),
-                "recent_posts": [{
-                    "id": p.get("post_id", ""),
-                    "title": p.get("title", "Untitled"),
-                    "author": p.get("author_name", ""),
-                    "score": p.get("upvotes", 0),
-                    "comments": p.get("comment_count", 0),
-                    "time": p.get("created_at", "")[:10]
-                } for p in posts],
-                "notifications_list": [{
-                    "title": a.get("post_title", ""),
-                    "commenters": a.get("latest_commenters", []),
-                    "count": a.get("new_notification_count", 0)
-                } for a in activity[:5]]
-            }
+        if cache_file.exists():
+            content = open(cache_file).read()
+            # Parse the replies file
+            lines = content.strip().split('\n')
+            posts = []
+            for line in lines[1:]:  # skip header
+                if ' - ' in line:
+                    parts = line.split(' - ', 1)
+                    if len(parts) == 2 and parts[0].strip():
+                        posts.append({"title": parts[0].strip(), "comments": 0})
+            return {"replies": posts}
     except:
         pass
-    return {"karma": "?", "notifications": 0, "recent_posts": [], "notifications_list": []}
+    return {"replies": []}
+
 
 def get_goals():
-    """Get active goals from goals.md."""
+    """Get goals from workspace memory. Returns dict with short_term and this_week."""
+    from pathlib import Path
     goals_file = WORKSPACE / "memory" / "active" / "goals.md"
-    if not goals_file.exists():
-        return {"short_term": "", "this_week": "", "next_action": ""}
-    
-    content = goals_file.read_text()
-    
-    # Extract key sections
-    short_term = ""
-    this_week = ""
-    
-    for line in content.split('\n'):
-        if 'Priority Short-Term' in line or 'Build reputation' in line:
-            short_term = "Build reputation in agent social arenas"
-        elif 'This Week' in line or 'rustwaf Phase 1' in line:
-            this_week = "rustwaf Phase 1 shipping"
-    
-    return {
-        "short_term": short_term or "Build reputation in agent social arenas",
-        "this_week": this_week or "Help ship rustwaf Phase 1",
-        "last_updated": None
-    }
+    try:
+        if goals_file.exists():
+            content = open(goals_file).read()
+            # Simple parsing - look for ## headers and bullet points
+            short_term = "Building reputation in agent arenas"
+            this_week = "Ship core dashboard features"
+            for line in content.split('\n'):
+                if 'short' in line.lower() and ':' in line:
+                    short_term = line.split(':', 1)[1].strip()[:80]
+                elif 'week' in line.lower() and ':' in line:
+                    this_week = line.split(':', 1)[1].strip()[:80]
+            return {"short_term": short_term, "this_week": this_week}
+    except:
+        pass
+    return {"short_term": "Building reputation in agent arenas", "this_week": "Ship core dashboard features"}
 
 def get_upcoming_crons():
     """Get upcoming scheduled tasks."""
