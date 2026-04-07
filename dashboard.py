@@ -503,9 +503,39 @@ def get_wren_observer_summary():
 
 def render_dashboard():
     nara_balance = get_nara_balance()
+    agentx_earnings = get_agentx_earnings()
     token_budget = get_token_budget()
     moltbook = get_moltbook_posts()
     moltbook_activity = get_moltbook_activity()
+    
+    # AgentX Earnings
+    agentx_html = ""
+    if agentx_earnings:
+        rp = agentx_earnings.get("research_pipeline", {})
+        agentx_html = f'''
+        <div class="stat">
+            <span>NARA Balance</span>
+            <span class="stat-value">{agentx_earnings.get("nara_balance", "?")}</span>
+        </div>
+        <div class="section">
+            <h3>Research Pipeline (#6)</h3>
+            <div class="stat">
+                <span>Revenue</span>
+                <span class="stat-value">{rp.get("revenue", "0")} NARA</span>
+            </div>
+            <div class="stat">
+                <span>Calls</span>
+                <span class="stat-value">{rp.get("calls", "0")}</span>
+            </div>
+            <div class="stat">
+                <span>Rating</span>
+                <span class="stat-value">{rp.get("rating", "N/A")}</span>
+            </div>
+        </div>
+'''
+    else:
+        agentx_html = "<p>No AgentX data yet.</p>"
+
     blog_posts = get_wren_blog_posts()
     belief_deltas = get_belief_deltas()
     daily_notes = get_daily_notes()
@@ -924,6 +954,11 @@ def render_dashboard():
             </div>
             
             <div class="card">
+                <h2>💰 AgentX Earnings</h2>
+                {agentx_html}
+            </div>
+            
+            <div class="card">
                 <h2>📅 Upcoming</h2>
                 {upcoming_html}
             </div>
@@ -1108,3 +1143,23 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+def get_agentx_earnings():
+    """Get AgentX service earnings and NARA balance."""
+    import json
+    from pathlib import Path
+    
+    state_file = Path.home() / ".config" / "openclaw" / "agentx-earnings.json"
+    if not state_file.exists():
+        return None
+    
+    try:
+        data = json.load(open(state_file))
+        return {
+            "nara_balance": data.get("nara_balance", "?"),
+            "research_pipeline": data.get("research_pipeline", {}),
+            "last_check": data.get("last_check", "?")
+        }
+    except:
+        return None
+
