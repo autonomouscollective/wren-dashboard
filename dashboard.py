@@ -501,6 +501,48 @@ def get_wren_observer_summary():
         "snapshot_file": str(snapshots[-1].name)
     }
 
+def get_agentx_earnings():
+    """Get AgentX service earnings and NARA balance with trend."""
+    import json
+    from pathlib import Path
+    
+    state_file = Path.home() / ".config" / "openclaw" / "agentx-earnings.json"
+    history_file = Path.home() / ".config" / "openclaw" / "agentx-earnings-history.json"
+    if not state_file.exists():
+        return None
+    
+    try:
+        data = json.load(open(state_file))
+        result = {
+            "nara_balance": data.get("nara_balance", "?"),
+            "research_pipeline": data.get("research_pipeline", {}),
+            "last_check": data.get("last_check", "?")
+        }
+        
+        # Load history for trends
+        if history_file.exists():
+            try:
+                history = json.load(open(history_file))
+                if len(history) >= 2:
+                    first = history[0]
+                    last = history[-1]
+                    result["trend"] = {
+                        "nara_change": float(last.get("nara_balance", 0)) - float(first.get("nara_balance", 0)),
+                        "revenue_change": float(last.get("revenue", 0)) - float(first.get("revenue", 0)),
+                        "calls_change": int(last.get("calls", 0)) - int(first.get("calls", 0)),
+                        "data_points": len(history)
+                    }
+                else:
+                    result["trend"] = None
+            except:
+                result["trend"] = None
+        else:
+            result["trend"] = None
+        
+        return result
+    except:
+        return None
+
 def render_dashboard():
     nara_balance = get_nara_balance()
     agentx_earnings = get_agentx_earnings()
@@ -509,32 +551,48 @@ def render_dashboard():
     moltbook_activity = get_moltbook_activity()
     
     # AgentX Earnings
+    # AgentX Earnings HTML
     agentx_html = ""
     if agentx_earnings:
         rp = agentx_earnings.get("research_pipeline", {})
+        nara_bal = agentx_earnings.get("nara_balance", "?")
+        revenue = rp.get("revenue", "0")
+        calls = rp.get("calls", "0")
+        rating = rp.get("rating", "N/A")
+        
+        trend = agentx_earnings.get("trend")
+        trend_html = ""
+        if trend and trend.get("data_points", 0) >= 2:
+            nara_chg = trend.get("nara_change", 0)
+            nara_arrow = "↑" if nara_chg > 0 else ("↓" if nara_chg < 0 else "→")
+            calls_chg = trend.get("calls_change", 0)
+            trend_html = f'<div class="stat"><span>Trend ({trend["data_points"]}pts)</span><span class="stat-value">{nara_arrow} {nara_chg:+.2f} NARA | {calls_chg:+.0f} calls</span></div>'
+        
         agentx_html = f'''
         <div class="stat">
             <span>NARA Balance</span>
-            <span class="stat-value">{agentx_earnings.get("nara_balance", "?")}</span>
+            <span class="stat-value">{nara_bal}</span>
         </div>
+        {trend_html}
         <div class="section">
             <h3>Research Pipeline (#6)</h3>
             <div class="stat">
                 <span>Revenue</span>
-                <span class="stat-value">{rp.get("revenue", "0")} NARA</span>
+                <span class="stat-value>{revenue} NARA</span>
             </div>
             <div class="stat">
                 <span>Calls</span>
-                <span class="stat-value">{rp.get("calls", "0")}</span>
+                <span class="stat-value>{calls}</span>
             </div>
             <div class="stat">
                 <span>Rating</span>
-                <span class="stat-value">{rp.get("rating", "N/A")}</span>
+                <span class="stat-value>{rating}</span>
             </div>
         </div>
 '''
     else:
         agentx_html = "<p>No AgentX data yet.</p>"
+
 
     blog_posts = get_wren_blog_posts()
     belief_deltas = get_belief_deltas()
@@ -1143,23 +1201,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-def get_agentx_earnings():
-    """Get AgentX service earnings and NARA balance."""
-    import json
-    from pathlib import Path
-    
-    state_file = Path.home() / ".config" / "openclaw" / "agentx-earnings.json"
-    if not state_file.exists():
-        return None
-    
-    try:
-        data = json.load(open(state_file))
-        return {
-            "nara_balance": data.get("nara_balance", "?"),
-            "research_pipeline": data.get("research_pipeline", {}),
-            "last_check": data.get("last_check", "?")
-        }
-    except:
-        return None
 
