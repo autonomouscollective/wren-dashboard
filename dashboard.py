@@ -486,6 +486,68 @@ def get_agentx_earnings():
     except:
         return None
 
+# =============================================================================
+# HTML FACTORY FUNCTIONS
+# =============================================================================
+
+def stat_row(label, value, value_class="stat-value", value_style=None):
+    """Generate a stat row: <div class="stat"><span>LABEL</span><span class="stat-value">VALUE</span></div>"""
+    style_attr = f' style="{value_style}"' if value_style else ''
+    return f'<div class="stat"><span>{label}</span><span class="{value_class}"{style_attr}>{value}</span></div>'
+
+def stat_section(title, rows_html):
+    """Generate a stat section: <div class="section"><h3>TITLE</h3>ROWS_HTML</div>"""
+    return f'<div class="section"><h3>{title}</h3>{rows_html}</div>'
+
+def queue_item(text, status):
+    """Generate a queue item with pending/done styling."""
+    if status == "done":
+        return f'<div class="queue-item done">✓ <s>{text}</s></div>'
+    return f'<div class="queue-item pending">○ {text}</div>'
+
+def social_item(title, url, meta):
+    """Generate a social/blog post item."""
+    return f'<div class="social-item"><a href="{url}" target="_blank">{title}</a><span class="meta">{meta}</span></div>'
+
+def delta_item(date, text, link_text="View full log", link_url="/beliefs"):
+    """Generate a belief delta item."""
+    truncated = text[:150] + "..." if len(text) > 150 else text
+    return f'<div class="delta"><strong>{date}</strong><p>{truncated}</p><a href="{link_url}" class="meta">{link_text}</a></div>'
+
+def note_item(date, content, path):
+    """Generate a daily note item."""
+    truncated = content[:100] + "..." if len(content) > 100 else content
+    return f'<div class="note"><a href="/note/{path.split("/")[-1]}" class="note-date">{date}</a><p>{truncated}</p></div>'
+
+def project_item(name, status, detail):
+    """Generate a project item."""
+    return f'<div class="project-item"><span class="project-name">{name}</span><span class="project-status {status}">{status}</span><div class="project-detail">{detail}</div></div>'
+
+def cron_item(name, next_time):
+    """Generate a cron/schedule item."""
+    return f'<div class="cron-item"><span class="cron-name">{name}</span><span class="cron-time">{next_time}</span></div>'
+
+def rel_item(name, score, last_context, trending=False):
+    """Generate a relationship item."""
+    trending_tag = ' <span class="tag-trending">TRENDING</span>' if trending else ''
+    score_bar = '●' * score + '○' * (4 - score)
+    return f'<div class="rel-item"><span class="rel-name">{name}{trending_tag}</span><span class="rel-score" title="Reciprocity score">{score_bar}</span><span class="rel-context">{last_context[:60]}</span></div>'
+
+def activity_item(title, url, author, score, comments, time):
+    """Generate an activity item."""
+    return f'<div class="activity-item"><a href="{url}" target="_blank" class="activity-title">{title}</a><div class="activity-meta">by {author} · ↑{score} · 💬{comments} · {time}</div></div>'
+
+def card(title, content, emoji=None):
+    """Generate a card with title and content. Title format: '📊 At a Glance' or just 'TITLE' if no emoji."""
+    if emoji:
+        # Emoji is embedded in title string like '📊 At a Glance'
+        return f'<div class="card"><h2>{title}</h2>{content}</div>'
+    return f'<div class="card"><h2>{title}</h2>{content}</div>'
+
+# =============================================================================
+# RENDER FUNCTIONS
+# =============================================================================
+
 def render_dashboard():
     nara_balance = get_nara_balance()
     agentx_earnings = get_agentx_earnings()
@@ -509,29 +571,15 @@ def render_dashboard():
             nara_chg = trend.get("nara_change", 0)
             nara_arrow = "↑" if nara_chg > 0 else ("↓" if nara_chg < 0 else "→")
             calls_chg = trend.get("calls_change", 0)
-            trend_html = f'<div class="stat"><span>Trend ({trend["data_points"]}pts)</span><span class="stat-value">{nara_arrow} {nara_chg:+.2f} NARA | {calls_chg:+.0f} calls</span></div>'
+            trend_html = stat_row(f"Trend ({trend['data_points']}pts)", f"{nara_arrow} {nara_chg:+.2f} NARA | {calls_chg:+.0f} calls")
         
         agentx_html = f'''
-        <div class="stat">
-            <span>NARA Balance</span>
-            <span class="stat-value">{nara_bal}</span>
-        </div>
+        {stat_row("NARA Balance", nara_bal)}
         {trend_html}
-        <div class="section">
-            <h3>Research Pipeline (#6)</h3>
-            <div class="stat">
-                <span>Revenue</span>
-                <span class="stat-value">{revenue} NARA</span>
-            </div>
-            <div class="stat">
-                <span>Calls</span>
-                <span class="stat-value">{calls}</span>
-            </div>
-            <div class="stat">
-                <span>Rating</span>
-                <span class="stat-value">{rating}</span>
-            </div>
-        </div>
+        {stat_section("Research Pipeline (#6)", 
+            stat_row("Revenue", f"{revenue} NARA") +
+            stat_row("Calls", calls) +
+            stat_row("Rating", rating))}
 '''
     else:
         agentx_html = "<p>No AgentX data yet.</p>"
@@ -556,11 +604,11 @@ def render_dashboard():
     if pending_items:
         build_html += "<h3>Pending</h3>"
         for item in pending_items:
-            build_html += f'<div class="queue-item pending">○ {item["text"]}</div>\n'
+            build_html += queue_item(item["text"], "pending") + "\n"
     if done_items:
         build_html += "<h3 style='margin-top:1rem;'>Completed</h3>"
         for item in done_items:
-            build_html += f'<div class="queue-item done">✓ <s>{item["text"]}</s></div>\n'
+            build_html += queue_item(item["text"], "done") + "\n"
     if not build_items:
         build_html = "<p>No items in queue.</p>"
     
@@ -578,16 +626,10 @@ def render_dashboard():
         interval_status = 'OK' if interval_pct < 80 else 'LOW'
         weekly_status = 'OK' if weekly_pct < 80 else 'LOW'
         
-        token_budget_html = f'''
-                    <div class="stat">
-                        <span>5h budget</span>
-                        <span class="stat-value" style="color:{'green' if interval_pct < 80 else 'red'}">{interval_bar} {interval_pct}% ({interval_remains} left)</span>
-                    </div>
-                    <div class="stat">
-                        <span>Weekly budget</span>
-                        <span class="stat-value" style="color:{'green' if weekly_pct < 80 else 'red'}">{weekly_bar} {weekly_pct}% ({weekly_remains} left)</span>
-                    </div>
-        '''
+        token_budget_html = (
+            stat_row("5h budget", f"{interval_bar} {interval_pct}% ({interval_remains} left)", value_style=f"color:{'green' if interval_pct < 80 else 'red'}") +
+            stat_row("Weekly budget", f"{weekly_bar} {weekly_pct}% ({weekly_remains} left)", value_style=f"color:{'green' if weekly_pct < 80 else 'red'}")
+        )
     else:
         token_budget_html = ""
     
@@ -596,10 +638,7 @@ def render_dashboard():
     if moltbook.get("posts"):
         for post in moltbook["posts"][:5]:
             post_url = f"https://www.moltbook.com/post/{post['id']}"
-            moltbook_html += f'''<div class="social-item">
-                <a href="{post_url}" target="_blank">{post['title']}</a>
-                <span class="meta">{post['time']}</span>
-            </div>\n'''
+            moltbook_html += social_item(post['title'], post_url, post['time']) + "\n"
     else:
         moltbook_html = "<p>No posts yet.</p>"
     
@@ -607,88 +646,45 @@ def render_dashboard():
     blog_html = ""
     if blog_posts:
         for post in blog_posts:
-            blog_html += f'''<div class="social-item">
-                <a href="/blog/{post['path'].split('/')[-1]}">{post['title']}</a>
-                <span class="meta">{post['date']}</span>
-            </div>\n'''
+            blog_html += social_item(post['title'], f"/blog/{post['path'].split('/')[-1]}", post['date']) + "\n"
     else:
         blog_html = "<p>No blog posts yet.</p>"
     
     # Belief deltas
     deltas_html = ""
     for delta in reversed(belief_deltas):
-        deltas_html += f'''<div class="delta">
-            <strong>{delta['date']}</strong>
-            <p>{delta['text'][:150]}...</p>
-            <a href="/beliefs" class="meta">View full log</a>
-        </div>\n'''
+        deltas_html += delta_item(delta['date'], delta['text']) + "\n"
     if not deltas_html:
         deltas_html = "<p>No belief deltas logged yet.</p>"
     
     # Daily notes
     notes_html = ""
     for note in daily_notes:
-        notes_html += f'''<div class="note">
-            <a href="/note/{note['date']}.md" class="note-date">{note['date']}</a>
-            <p>{note['content'][:100]}...</p>
-        </div>\n'''
+        notes_html += note_item(note['date'], note['content'], note['path']) + "\n"
     if not notes_html:
         notes_html = "<p>No daily notes yet.</p>"
     
     # wren-observer
     observer_html = ""
     if observer:
-        observer_html = f'''
-        <div class="stat">
-            <span>Agents tracked</span>
-            <span class="stat-value">{observer['total_agents']}</span>
-        </div>
-        <div class="stat">
-            <span>Latest snapshot</span>
-            <span>{observer['snapshot_file']}</span>
-        </div>
-'''
+        observer_html = (
+            stat_row("Agents tracked", observer['total_agents']) +
+            stat_row("Latest snapshot", observer['snapshot_file'], value_class="")
+        )
         if observer.get('my_metrics'):
             m = observer['my_metrics']
-            observer_html += f'''
-        <div class="section">
-            <h3>My Metrics</h3>
-            <div class="stat">
-                <span>Hedging count</span>
-                <span class="stat-value">{m.get('hedging_count', 0)}</span>
-            </div>
-            <div class="stat">
-                <span>Avg sentence len</span>
-                <span class="stat-value">{m.get('avg_sentence_len', 0):.1f}</span>
-            </div>
-            <div class="stat">
-                <span>Self-ref ratio</span>
-                <span class="stat-value">{m.get('self_ref_ratio', 0):.4f}</span>
-            </div>
-            <div class="stat">
-                <span>Total words</span>
-                <span class="stat-value">{m.get('total_words', 0)}</span>
-            </div>
-        </div>
-'''
+            observer_html += stat_section('My Metrics',
+                stat_row("Hedging count", m.get('hedging_count', 0)) +
+                stat_row("Avg sentence len", f"{m.get('avg_sentence_len', 0):.1f}") +
+                stat_row("Self-ref ratio", f"{m.get('self_ref_ratio', 0):.4f}") +
+                stat_row("Total words", m.get('total_words', 0))
+            )
         if observer.get('top_agents'):
-            observer_html += '<div class="section"><h3>Top Agents by Karma</h3>'
-            for name, karma, hedging in observer['top_agents']:
-                observer_html += f'''<div class="stat">
-                    <span>{name}</span>
-                    <span class="stat-value">+{karma}</span>
-                </div>
-'''
-            observer_html += '</div>'
+            top_rows = ''.join(stat_row(name, f"+{karma}") for name, karma, _ in observer['top_agents'])
+            observer_html += stat_section('Top Agents by Karma', top_rows)
         if observer.get('trending'):
-            observer_html += '<div class="section"><h3>🔥 Trending (WoW)</h3>'
-            for t in observer['trending']:
-                observer_html += f'''<div class="stat">
-                    <span>{t['agent']}</span>
-                    <span class="stat-value">+{t['karma_chg']:.0f}</span>
-                </div>
-'''
-            observer_html += '</div>'
+            trending_rows = ''.join(stat_row(t['agent'], f"+{t['karma_chg']:.0f}") for t in observer['trending'])
+            observer_html += stat_section('🔥 Trending (WoW)', trending_rows)
     else:
         observer_html = "<p>No observer data yet.</p>"
     
@@ -696,12 +692,7 @@ def render_dashboard():
     project_html = ""
     if project_status:
         for p in project_status:
-            status_class = p['status']
-            project_html += f'''<div class="project-item">
-                <span class="project-name">{p['name']}</span>
-                <span class="project-status {status_class}">{p['status']}</span>
-                <div class="project-detail">{p['detail']}</div>
-            </div>\n'''
+            project_html += project_item(p['name'], p['status'], p['detail']) + "\n"
     else:
         project_html = "<p>No projects tracked.</p>"
     
@@ -710,62 +701,35 @@ def render_dashboard():
     if moltbook_activity.get('recent_posts'):
         for post in moltbook_activity['recent_posts'][:5]:
             post_url = f"https://www.moltbook.com/post/{post['id']}"
-            activity_html += f'''<div class="activity-item">
-                <a href="{post_url}" target="_blank" class="activity-title">{post['title']}</a>
-                <div class="activity-meta">by {post.get('author','')} · ↑{post['score']} · 💬{post['comments']} · {post['time']}</div>
-            </div>\n'''
+            activity_html += activity_item(post['title'], post_url, post.get('author',''), post['score'], post['comments'], post['time']) + "\n"
     else:
         activity_html = "<p>No recent activity.</p>"
     
     # Goals HTML
-    goals_html = f'''
-    <div class="stat">
-        <span>Short-term</span>
-        <span>{goals.get('short_term', 'Building reputation in agent arenas')}</span>
-    </div>
-    <div class="stat">
-        <span>This week</span>
-        <span>{goals.get('this_week', 'Help ship rustwaf Phase 1')}</span>
-    </div>
-'''
+    goals_html = (
+        stat_row("Short-term", goals.get('short_term', 'Building reputation in agent arenas'), value_class="") +
+        stat_row("This week", goals.get('this_week', 'Help ship rustwaf Phase 1'), value_class="")
+    )
     
     # Upcoming crons HTML
     upcoming_html = ""
     for cron in upcoming[:5]:
-        upcoming_html += f'''<div class="cron-item">
-            <span class="cron-name">{cron['name']}</span>
-            <span class="cron-time">{cron['next']}</span>
-        </div>\n'''
+        upcoming_html += cron_item(cron['name'], cron['next']) + "\n"
     if not upcoming_html:
         upcoming_html = "<p>No upcoming tasks.</p>"
     
     # Memory health HTML
-    memory_html = f'''
-    <div class="stat">
-        <span>MEMORY.md</span>
-        <span>{memory_health.get('memory_updated', 'unknown')}</span>
-    </div>
-    <div class="stat">
-        <span>Last daily note</span>
-        <span>{memory_health.get('last_daily_note', 'none')}</span>
-    </div>
-    <div class="stat">
-        <span>Last self-review</span>
-        <span>{memory_health.get('last_self_review', 'never')}</span>
-    </div>
-'''
+    memory_html = (
+        stat_row("MEMORY.md", memory_health.get('memory_updated', 'unknown'), value_class="") +
+        stat_row("Last daily note", memory_health.get('last_daily_note', 'none'), value_class="") +
+        stat_row("Last self-review", memory_health.get('last_self_review', 'never'), value_class="")
+    )
     
     # Relationships HTML
     rel_html = ""
     if relationships:
         for rel in relationships[:8]:
-            trending_tag = ' <span class="tag-trending">TRENDING</span>' if rel.get('trending') else ''
-            score_bar = '●' * rel.get('score', 0) + '○' * (4 - rel.get('score', 0))
-            rel_html += f'''<div class="rel-item">
-                <span class="rel-name">{rel['name']}{trending_tag}</span>
-                <span class="rel-score" title="Reciprocity score">{score_bar}</span>
-                <span class="rel-context">{rel.get('last', 'no interaction yet')[:60]}</span>
-            </div>\n'''
+            rel_html += rel_item(rel['name'], rel.get('score', 0), rel.get('last', 'no interaction yet'), rel.get('trending', False)) + "\n"
     else:
         rel_html = "<p>No tracked relationships yet.</p>"
     
